@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# session-sync.sh — back up & restore Safari + Cursor + VSCode login state on macOS.
+# session-sync.sh — back up & restore Safari + Cursor login state on macOS.
 #
 # Designed for Guest accounts where the home directory is wiped on logout,
 # and where you may sit down at a *different* iMac every time. Unlike Chrome,
@@ -22,16 +22,11 @@ CMD="${1:-}"
 DEST="${2:-$HOME/Downloads}"
 ARCHIVE_NAME="session-sync.tar.gz.enc"
 INCLUDE_CURSOR_KEYCHAIN="${INCLUDE_CURSOR_KEYCHAIN:-0}"
-INCLUDE_VSCODE_KEYCHAIN="${INCLUDE_VSCODE_KEYCHAIN:-0}"
 
 # ---- Cursor ------------------------------------------------------------------
 APP_SUPPORT="$HOME/Library/Application Support"
 CURSOR_REL="Cursor"
 CURSOR_DIR="$APP_SUPPORT/$CURSOR_REL"
-
-# ---- VSCode ------------------------------------------------------------------
-VSCODE_REL="Code"
-VSCODE_DIR="$APP_SUPPORT/$VSCODE_REL"
 
 # ---- Safari ------------------------------------------------------------------
 # Safari splits its data across several roots. We back them up as separate tar
@@ -97,7 +92,7 @@ banner()  { printf '\033[1;36m==> %s\033[0m\n' "$*"; }
 
 usage() {
   cat <<EOF
-session-sync.sh — back up & restore Safari + Cursor + VSCode logins
+session-sync.sh — back up & restore Safari + Cursor logins
 
   $0 backup  [DIR]   save sessions   -> DIR/$ARCHIVE_NAME
   $0 restore [DIR]   restore from    DIR/$ARCHIVE_NAME
@@ -109,36 +104,30 @@ The archive is encrypted with a password you'll be asked to enter.
 Optional:
   INCLUDE_CURSOR_KEYCHAIN=1  also copy "Cursor Safe Storage" from Keychain.
                              This may show a macOS password prompt.
-  INCLUDE_VSCODE_KEYCHAIN=1  also copy "Code Safe Storage" from Keychain.
-                             This may show a macOS password prompt.
 EOF
 }
 
 warn_if_inside_editor() {
-  # If this script runs inside Cursor's or VSCode's integrated terminal,
-  # quitting that app will kill the script. Force the user to use Terminal.app.
-  # NOTE: both Cursor and VSCode set TERM_PROGRAM=vscode, so that check
-  # covers both editors.
+  # If this script runs inside Cursor's integrated terminal, quitting Cursor
+  # will kill the script. Force the user to use Terminal.app instead.
+  # NOTE: Cursor is a VSCode fork and also sets TERM_PROGRAM=vscode.
   if [[ "${TERM_PROGRAM:-}" == "vscode" ]] || [[ -n "${CURSOR_TRACE_ID:-}" ]] \
-     || [[ "${__CFBundleIdentifier:-}" == *"Cursor"* ]] \
-     || [[ "${__CFBundleIdentifier:-}" == *"VSCode"* ]]; then
-    c_red "✗ Looks like you're running this inside Cursor's or VSCode's terminal."
-    c_red "  This script needs to quit those apps — that would kill itself."
+     || [[ "${__CFBundleIdentifier:-}" == *"Cursor"* ]]; then
+    c_red "✗ Looks like you're running this inside Cursor's terminal."
+    c_red "  This script needs to quit Cursor — that would kill itself."
     c_yel "  Open Terminal.app (Spotlight → 'Terminal') and run it from there."
     exit 1
   fi
 }
 
 quit_apps() {
-  banner "Quitting Safari, Cursor and VSCode (gracefully)"
+  banner "Quitting Safari and Cursor (gracefully)"
   osascript -e 'tell application "Safari" to quit' 2>/dev/null || true
   osascript -e 'tell application "Cursor" to quit' 2>/dev/null || true
-  osascript -e 'tell application "Visual Studio Code" to quit' 2>/dev/null || true
 
   for _ in $(seq 1 20); do
     if ! pgrep -f "Safari.app/Contents/MacOS/Safari" >/dev/null 2>&1 \
-       && ! pgrep -f "Cursor.app/Contents/MacOS/Cursor" >/dev/null 2>&1 \
-       && ! pgrep -f "Visual Studio Code.app/Contents/MacOS/Electron" >/dev/null 2>&1; then
+       && ! pgrep -f "Cursor.app/Contents/MacOS/Cursor" >/dev/null 2>&1; then
       break
     fi
     sleep 0.5
@@ -146,7 +135,6 @@ quit_apps() {
 
   pkill -9 -f "Safari.app/Contents/MacOS/Safari" 2>/dev/null || true
   pkill -9 -f "Cursor.app/Contents/MacOS/Cursor" 2>/dev/null || true
-  pkill -9 -f "Visual Studio Code.app/Contents/MacOS/Electron" 2>/dev/null || true
   # SafariBookmarksSyncAgent / com.apple.Safari.SearchHelper etc. also hold
   # locks on the SQLite files; kick them too.
   pkill -9 -f "com.apple.Safari" 2>/dev/null || true
@@ -176,7 +164,7 @@ require_tools() {
   command -v openssl  >/dev/null 2>&1 || { c_red "openssl not found";  exit 1; }
   command -v tar      >/dev/null 2>&1 || { c_red "tar not found";      exit 1; }
   command -v rsync    >/dev/null 2>&1 || { c_red "rsync not found";    exit 1; }
-  if [[ "$INCLUDE_CURSOR_KEYCHAIN" == "1" ]] || [[ "$INCLUDE_VSCODE_KEYCHAIN" == "1" ]]; then
+  if [[ "$INCLUDE_CURSOR_KEYCHAIN" == "1" ]]; then
     command -v security >/dev/null 2>&1 || { c_red "security not found"; exit 1; }
   fi
 }
@@ -226,17 +214,6 @@ cmd_backup() {
     c_dim "  • skipping Cursor Keychain export (INCLUDE_CURSOR_KEYCHAIN=0)"
   fi
 
-  if [[ "$INCLUDE_VSCODE_KEYCHAIN" == "1" ]]; then
-    banner "Reading Keychain encryption key (VSCode)"
-    if dump_keychain "Code Safe Storage" "$stagedir/vscode.key"; then
-      c_grn "  ✓ Code Safe Storage saved"
-    else
-      c_yel "  ✗ Code Safe Storage not found or denied (skipping)"
-    fi
-  else
-    c_dim "  • skipping VSCode Keychain export (INCLUDE_VSCODE_KEYCHAIN=0)"
-  fi
-
   # Stage Safari preference plists into a flat folder so restore is trivial.
   local prefs_staged=0
   mkdir -p "$stagedir/SafariPrefs"
@@ -279,13 +256,6 @@ cmd_backup() {
     c_dim "  • will include: $CURSOR_DIR"
   else
     c_yel "  ✗ Cursor data not found at $CURSOR_DIR"
-  fi
-
-  if [[ -d "$VSCODE_DIR" ]]; then
-    tar_paths+=(-C "$APP_SUPPORT" "$VSCODE_REL")
-    c_dim "  • will include: $VSCODE_DIR"
-  else
-    c_yel "  ✗ VSCode data not found at $VSCODE_DIR"
   fi
 
   local out="$DEST/$ARCHIVE_NAME"
@@ -335,17 +305,6 @@ cmd_restore() {
     c_dim "  • skipping Cursor Keychain restore (INCLUDE_CURSOR_KEYCHAIN=0)"
   fi
 
-  if [[ "$INCLUDE_VSCODE_KEYCHAIN" == "1" ]]; then
-    banner "Restoring Keychain encryption key (VSCode)"
-    if restore_keychain "Code Safe Storage" "Code" "$tmp/vscode.key"; then
-      c_grn "  ✓ Code Safe Storage restored"
-    else
-      c_yel "  ✗ Code Safe Storage not in archive"
-    fi
-  else
-    c_dim "  • skipping VSCode Keychain restore (INCLUDE_VSCODE_KEYCHAIN=0)"
-  fi
-
   if [[ -d "$tmp/SafariPrefs" ]]; then
     banner "Restoring Safari preference plists"
     mkdir -p "$HOME/Library/Preferences"
@@ -386,15 +345,8 @@ cmd_restore() {
     c_grn "  ✓ Cursor data restored"
   fi
 
-  if [[ -d "$tmp/$VSCODE_REL" ]]; then
-    banner "Restoring VSCode data"
-    mkdir -p "$VSCODE_DIR"
-    rsync -a --delete "$tmp/$VSCODE_REL/" "$VSCODE_DIR/"
-    c_grn "  ✓ VSCode data restored"
-  fi
-
   echo
-  c_grn "✅  Done. Launch Safari, Cursor and VSCode — you should already be logged in."
+  c_grn "✅  Done. Launch Safari and Cursor — you should already be logged in."
   c_dim "    Tip: Safari → ⌘, → General → Safari opens with: 'All windows from last session'"
   c_dim "         to bring tabs back automatically."
 }
