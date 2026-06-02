@@ -24,15 +24,24 @@
 - (опционально) запись `Cursor Safe Storage` из Keychain
 
 
+## Использование подробно
+Заходим в Safari, логинемся во всех сайтах, где чаще всего сидите.
+
+Открываем терминал например Iterm
+Пишем в Терминал:
 cd desktop
-git clone http://github.com/maximkz2025/tomorrow_script.git
-chmod +x ~guest/desktop/tomorrow_script/session-sync.sh
+git clone https://github.com/maximkz2025/tomorrow_script.git
+
+cd tomorrow_script
+
 ./session-sync.sh backup
 
-Создай пароль
-Приложение создаст архив в папке Downloads
+Здесь попросят создать пароль
+Дальше скрипт создаст архив в папке Downloads
 
-Закинь session-sync.tar.gz.enc в Телеграм и скрипт session-sync.sh
+Закинь session-sync.tar.gz.enc и скрипт session-sync.sh  в Телеграм например в избранное
+
+все готово
 
 logout с Мака
 
@@ -44,7 +53,9 @@ login as guest
 login to telegram web
 
 скачал скрипт и архив в папку Downloads
-в обычном терминале 
+
+Потом в обычном терминале например Iterm
+
 cd downloads
 chmod +x ~guest/downloads/tomorrow_script/session-sync.sh
 ./session-sync.sh restore
@@ -53,6 +64,6 @@ chmod +x ~guest/downloads/tomorrow_script/session-sync.sh
 
 Зайди в Сафари 
 сверху в левом углу, выбери History
-Reopen all windows from the last section
+Reopen all windows from the last session
 
 Вкладки должны открыться
